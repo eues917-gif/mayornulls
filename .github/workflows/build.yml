@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       apk_url:
-        description: "Direct URL to Null's Brawl APK (or leave blank to use artifact)"
+        description: "Direct URL to Null's Brawl APK (optional)"
         required: false
         default: ""
   push:
@@ -37,7 +37,7 @@ jobs:
 
       - name: Install tools
         run: |
-          sudo apt-get install -y python3-pip zipalign
+          sudo apt-get install -y python3-pip zipalign zip
           pip3 install requests
           APKTOOL_VER=$(curl -s https://api.github.com/repos/iBotPeaches/Apktool/releases/latest | grep tag_name | cut -d'"' -f4 | tr -d 'v')
           wget -q "https://github.com/iBotPeaches/Apktool/releases/download/v${APKTOOL_VER}/apktool_${APKTOOL_VER}.jar" -O /usr/local/bin/apktool.jar
@@ -49,16 +49,15 @@ jobs:
       - name: Download or use uploaded APK
         run: |
           APK_URL="${{ github.event.inputs.apk_url }}"
-          if [ -n "$APK_URL" ]; then
-            echo "Downloading APK from provided URL..."
-            wget -q --show-progress "$APK_URL" -O base.apk
-            echo "Downloaded: $(du -sh base.apk | cut -f1)"
-          elif [ -f uploaded/base.apk ]; then
+          if [ -z "$APK_URL" ]; then
+            APK_URL="https://tempweb.nullsusercontent.com/fpapk/nb_70.877_release_27b91f81.apk"
+          fi
+          if [ -f uploaded/base.apk ]; then
             echo "Using committed APK from uploaded/base.apk"
             cp uploaded/base.apk base.apk
           else
-            echo "ERROR: No APK source found."
-            exit 1
+            echo "Downloading APK from: $APK_URL"
+            curl -L -A "Mozilla/5.0" --retry 3 -o base.apk "$APK_URL"
           fi
           if ! file base.apk | grep -qE "Zip|APK|Java"; then
             echo "ERROR: Downloaded file doesn't look like an APK"
@@ -69,7 +68,6 @@ jobs:
 
       - name: Repair APK zip structure
         run: |
-          sudo apt-get install -y zip -q
           zip --fixfix base.apk --out base_fixed.apk 2>/dev/null || cp base.apk base_fixed.apk
           mv base_fixed.apk base.apk
 
